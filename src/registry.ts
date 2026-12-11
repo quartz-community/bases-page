@@ -86,12 +86,11 @@ export function registerCustomViews(customs: Record<string, ViewRenderer>): void
 const LAYOUT_KEY = Symbol.for("@quartz-community/bases-page/viewsLayout");
 const layouts = globalThis as unknown as Record<symbol, ViewsLayout | undefined>;
 
-/** Replace how a base's views are laid out (`viewsLayout`); `undefined` restores the default. */
+/** Set the views layout; `undefined` restores the default. */
 export function setViewsLayout(layout: ViewsLayout | undefined): void {
   layouts[LAYOUT_KEY] = layout;
 }
 
-/** The layout set with {@link setViewsLayout}, if any. */
 export function getViewsLayout(): ViewsLayout | undefined {
   return layouts[LAYOUT_KEY];
 }

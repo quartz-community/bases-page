@@ -75,28 +75,27 @@ export interface ViewTypeRegistration {
   options?: Record<string, unknown>;
 }
 
-/** One of a base's views, already rendered, as a views layout receives it */
+/** A rendered view, as a views layout receives it */
 export interface RenderedView {
   view: BasesView;
-  /** The view's tab label: its name, or its type */
   label: string;
-  /** The view's content, or its empty state */
+  /** The view's output, or its empty state */
   content: ComponentChild;
-  /** The view's ARIA attributes as its tab's panel (none for a single view) */
+  /** Tab panel ARIA attributes; empty for a single view */
   panelAttributes: Record<string, string | number>;
 }
 
-/** Props passed to a views layout */
 export interface ViewsLayoutProps {
   views: RenderedView[];
-  /** The view the base opens on */
+  /** The view shown first */
   activeIndex: number;
-  /** Prefix of the tabs' and views' ids, unique on the page */
+  /** Unique on the page */
   idPrefix: string;
   locale: string;
+  /** In a note rather than on its own .base page */
+  embedded: boolean;
 }
 
-/** Lays out a base's rendered views; the default puts the view tabs above them */
 export type ViewsLayout = (props: ViewsLayoutProps) => ComponentChild;
 
 // === Plugin Options ===
@@ -115,9 +114,8 @@ export interface BasesPageOptions {
    */
   customViews?: Record<string, ViewRenderer>;
   /**
-   * Replaces how a base's views are laid out (the view tabs and the views), on a .base page and
-   * in a note that embeds a base. Passed via TS config override, like `customViews`. A layout
-   * with its own tabs switches them itself: the plugin's script only switches its own tabs.
+   * Replaces the view tabs and views, on .base pages and in notes. Set via TS config override.
+   * A layout with its own tabs switches them itself.
    */
   viewsLayout?: ViewsLayout;
   /**

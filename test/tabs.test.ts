@@ -265,7 +265,7 @@ describe("views layout (viewsLayout)", () => {
     received = undefined;
   });
 
-  // records what it is given, and puts each view's content in a list
+  // records its props
   const recording: ViewsLayout = (props) => {
     received = props;
     return h(
@@ -286,6 +286,7 @@ describe("views layout (viewsLayout)", () => {
     );
     expect(received!.activeIndex).toBe(0);
     expect(received!.idPrefix).toBe("bases");
+    expect(received!.embedded).toBe(false);
     expect(received!.views.map((v) => [v.view.type, v.panelAttributes.id, v.label])).toEqual([
       ["table", "bases-view-0", "Table"],
       ["list", "bases-view-1", "List"],
@@ -293,7 +294,7 @@ describe("views layout (viewsLayout)", () => {
     ]);
     expect(html).not.toContain("bases-view-tabs");
     expect(html).toContain('<ol class="test-layout">');
-    // the views' own content is rendered inside
+    // the views' content renders inside it
     expect(html).toContain('class="bases-table"');
   });
 
@@ -305,6 +306,7 @@ describe("views layout (viewsLayout)", () => {
       { viewsLayout: recording },
     );
     expect(received!.idPrefix).toBe("bases-0");
+    expect(received!.embedded).toBe(true);
     expect(received!.views.map((v) => v.panelAttributes.id)).toEqual([
       "bases-0-view-0",
       "bases-0-view-1",

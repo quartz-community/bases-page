@@ -107,7 +107,13 @@ export default ((opts?: BasesPageOptions) => {
         {viewCssChunks.length > 0 && (
           <style dangerouslySetInnerHTML={{ __html: viewCssChunks.join("\n") }} />
         )}
-        <Layout views={rendered} activeIndex={initialIndex} idPrefix="bases" locale={locale} />
+        <Layout
+          views={rendered}
+          activeIndex={initialIndex}
+          idPrefix="bases"
+          locale={locale}
+          embedded={false}
+        />
       </div>
     );
   };

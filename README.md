@@ -333,8 +333,8 @@ A theme can replace how a base's views are laid out (by default, the view tabs a
 
 ```ts title="quartz.ts (override)"
 ExternalPlugin.BasesPage({
-  viewsLayout: ({ views, activeIndex, idPrefix, locale }) => (
-    <MyTabs selected={activeIndex}>
+  viewsLayout: ({ views, activeIndex, embedded }) => (
+    <MyTabs selected={activeIndex} fill={!embedded}>
       {views.map(({ view, label, content, panelAttributes }) => (
         <MyTab label={label} {...panelAttributes}>
           {content}
@@ -345,7 +345,7 @@ ExternalPlugin.BasesPage({
 });
 ```
 
-`panelAttributes` are a view's ARIA attributes as its tab's panel (`id`, `role`, `aria-labelledby`), and `idPrefix` is unique on the page, for the layout's own ids. The plugin's script only switches its own tabs, so a layout with its own tabs switches them itself. `DefaultViewsLayout` is exported for a layout that wraps the default one.
+`panelAttributes` are the view's tab panel ARIA attributes, and `idPrefix` is unique on the page. `embedded` is `true` in a note and `false` on a `.base` page. A layout with its own tabs switches them itself. `DefaultViewsLayout` is exported for layouts that wrap it.
 
 ## Compiler API
 

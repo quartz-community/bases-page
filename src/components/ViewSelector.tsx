@@ -52,12 +52,11 @@ export function ViewSelector({
   );
 }
 
-/** A view's tab label: its name, or its type. */
 export function viewLabel(view: BasesView): string {
   return view.name ?? view.type;
 }
 
-/** View `index` of `views`, rendered as `content`, as a views layout receives it. */
+/** A view as a views layout receives it. */
 export function renderedView(
   views: BasesView[],
   index: number,
@@ -73,7 +72,7 @@ export function renderedView(
   };
 }
 
-/** The default views layout: the view tabs, above the views with the active one shown. */
+/** The default: view tabs above the views. */
 export function DefaultViewsLayout({
   views,
   activeIndex,

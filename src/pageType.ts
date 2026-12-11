@@ -287,7 +287,7 @@ function renderBasesInline(
 
   const Layout = getViewsLayout() ?? DefaultViewsLayout;
   const layoutHtml = render(
-    h(Layout, { views: rendered, activeIndex: initialIndex, idPrefix, locale }),
+    h(Layout, { views: rendered, activeIndex: initialIndex, idPrefix, locale, embedded: true }),
   );
   const cssBlock = viewCssChunks.length > 0 ? `<style>${viewCssChunks.join("\n")}</style>` : "";
 
