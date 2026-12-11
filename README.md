@@ -327,6 +327,19 @@ export function registerLeafletMap(userOpts?: Partial<LeafletMapPluginOptions>):
 
 In the renderer, these options are available via `props.options` and should be cast to the plugin's options type.
 
+### Reading Entry Values
+
+`resolveEntryPropertyValue(column, entry)` gives an entry's value for one of the view's columns (`note.*`, `file.*`, `formula.*`, or a bare property name), as the built-in views read it. Formula results can be class instances (`IconValue` from `icon()`, `ErrorValue` for a formula that failed, …), exported from `@quartz-community/bases-page/compiler`. To check them with `instanceof`, declare `@quartz-community/bases-page` a peer dependency and keep it out of your bundle, so your view shares Quartz's copy.
+
+```typescript
+import { resolveEntryPropertyValue } from "@quartz-community/bases-page";
+import { IconValue, isErrorValue } from "@quartz-community/bases-page/compiler";
+
+const value = resolveEntryPropertyValue("formula.rating", entry);
+if (value instanceof IconValue) renderIcon(value.name);
+else if (isErrorValue(value)) renderError(value.message);
+```
+
 ## Compiler API
 
 The expression engine is available as a public API for advanced usage. Import from `@quartz-community/bases-page/compiler`.
@@ -388,11 +401,11 @@ interface EvalContext {
 
 ## Package Exports
 
-- `.`: Main plugin entry (BasesPage, BasesBody, viewRegistry, registerCustomViews, compiler API, types)
+- `.`: Main plugin entry (BasesPage, BasesBody, viewRegistry, registerCustomViews, resolveEntryPropertyValue, compiler API, types)
 - `./types`: All type definitions
 - `./components`: React/Preact components (BasesBody, ViewSelector)
 - `./registry`: View registry singleton and registerCustomViews helper
-- `./compiler`: Expression engine (compile, evaluate, evaluateFilter, resolvePropertyValue)
+- `./compiler`: Expression engine (compile, evaluate, evaluateFilter, resolvePropertyValue) and the classes formula values are (IconValue, ErrorValue, …)
 
 ## Configuration Options
 
