@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { evaluate, UrlValue } from "../src/compiler";
+import { evaluate, HtmlValue, IconValue, ImageValue, UrlValue } from "../src/compiler";
 import type { EvalContext } from "../src/compiler";
-import { HtmlValue, IconValue, ImageValue } from "../src/compiler/values";
 
 const eventDate = new Date(2024, 0, 15, 12, 0, 0);
 

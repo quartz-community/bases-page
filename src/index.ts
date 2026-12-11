@@ -5,6 +5,8 @@ export { default as BasesBody } from "./components/BasesBody";
 
 // View registry — community plugins import this to register custom views
 export { viewRegistry, registerCustomViews } from "./registry";
+// For custom views: an entry's value for a view column (`note.*`, `file.*`, `formula.*`)
+export { resolveEntryPropertyValue } from "./components/shared/cell";
 
 // Compiler public API — for advanced use cases
 export { compile, evaluate, evaluateFilter, resolvePropertyValue } from "./compiler";
