@@ -4,7 +4,9 @@ export { BasesTransformer } from "./transformer";
 export { default as BasesBody } from "./components/BasesBody";
 
 // View registry — community plugins import this to register custom views
-export { viewRegistry, registerCustomViews } from "./registry";
+export { viewRegistry, registerCustomViews, setViewsLayout, getViewsLayout } from "./registry";
+// The default views layout (the view tabs above the views), for a layout that wraps it
+export { DefaultViewsLayout } from "./components/ViewSelector";
 
 // Compiler public API — for advanced use cases
 export { compile, evaluate, evaluateFilter, resolvePropertyValue } from "./compiler";
@@ -18,6 +20,9 @@ export type {
   ViewRenderer,
   ViewRendererProps,
   ViewTypeRegistration,
+  ViewsLayout,
+  ViewsLayoutProps,
+  RenderedView,
   FilterNode,
   GroupBy,
   SummaryType,

@@ -7,8 +7,8 @@ import type { BasesData, BasesPageOptions } from "../types";
 import { resolveBasesEntries } from "../resolver";
 import type { EvalContext } from "../compiler";
 import { i18n } from "../i18n";
-import { registerCustomViews, viewRegistry } from "../registry";
-import { ViewSelector, viewPanelAttributes } from "./ViewSelector";
+import { getViewsLayout, registerCustomViews, setViewsLayout, viewRegistry } from "../registry";
+import { DefaultViewsLayout, renderedView } from "./ViewSelector";
 import { registerBuiltinViews } from "./views";
 import { initialViewIndex } from "../views";
 import { siteHasTagPages } from "../tagPages";
@@ -64,53 +64,50 @@ export default ((opts?: BasesPageOptions) => {
       if (reg?.css) viewCssChunks.push(reg.css);
     }
 
+    if (basesOptions?.viewsLayout) {
+      setViewsLayout(basesOptions.viewsLayout);
+    }
+    const Layout = getViewsLayout() ?? DefaultViewsLayout;
+
+    const rendered = views.map((view, index) => {
+      const { entries, total } = resolveBasesEntries(
+        basesData,
+        props.allFiles,
+        view,
+        basesSelfContext,
+        locale,
+      );
+      const registration = viewRegistry.get(view.type);
+      const Renderer = registration?.render;
+      const content =
+        entries.length === 0 ? (
+          <div class="bases-empty">{localeStrings.noData}</div>
+        ) : Renderer ? (
+          <Renderer
+            entries={entries}
+            view={view}
+            basesData={basesData}
+            total={total}
+            locale={locale}
+            slug={slug}
+            allSlugs={allSlugs}
+            linkResolution={linkResolution}
+            propertyLabels={basesOptions?.propertyLabels}
+            options={registration.options}
+            tagPages={siteHasTagPages(props.ctx)}
+          />
+        ) : (
+          <div class="bases-empty">Unknown view type: {view.type}</div>
+        );
+      return renderedView(views, index, "bases", content);
+    });
+
     return (
       <div class="bases-page" data-initial-view={initialIndex}>
         {viewCssChunks.length > 0 && (
           <style dangerouslySetInnerHTML={{ __html: viewCssChunks.join("\n") }} />
         )}
-        <ViewSelector views={views} activeIndex={initialIndex} locale={locale} idPrefix="bases" />
-        <div class="bases-view-container">
-          {views.map((view, index) => {
-            const { entries, total } = resolveBasesEntries(
-              basesData,
-              props.allFiles,
-              view,
-              basesSelfContext,
-              locale,
-            );
-            const registration = viewRegistry.get(view.type);
-            const Renderer = registration?.render;
-            return (
-              <div
-                class={`bases-view ${index === initialIndex ? "is-active" : ""}`}
-                {...viewPanelAttributes("bases", index, views.length)}
-                data-view-index={index}
-                data-view-type={view.type}
-              >
-                {entries.length === 0 ? (
-                  <div class="bases-empty">{localeStrings.noData}</div>
-                ) : Renderer ? (
-                  <Renderer
-                    entries={entries}
-                    view={view}
-                    basesData={basesData}
-                    total={total}
-                    locale={locale}
-                    slug={slug}
-                    allSlugs={allSlugs}
-                    linkResolution={linkResolution}
-                    propertyLabels={basesOptions?.propertyLabels}
-                    options={registration.options}
-                    tagPages={siteHasTagPages(props.ctx)}
-                  />
-                ) : (
-                  <div class="bases-empty">Unknown view type: {view.type}</div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        <Layout views={rendered} activeIndex={initialIndex} idPrefix="bases" locale={locale} />
       </div>
     );
   };

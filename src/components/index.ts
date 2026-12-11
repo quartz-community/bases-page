@@ -1,2 +1,2 @@
 export { default as BasesBody } from "./BasesBody";
-export { ViewSelector } from "./ViewSelector";
+export { DefaultViewsLayout, ViewSelector } from "./ViewSelector";

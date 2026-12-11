@@ -1,6 +1,6 @@
 import type { ComponentChild } from "preact";
 
-import type { BasesView } from "../types";
+import type { BasesView, RenderedView, ViewsLayoutProps } from "../types";
 
 export interface ViewSelectorProps {
   views: BasesView[];
@@ -45,10 +45,62 @@ export function ViewSelector({
           class={index === activeIndex ? "is-active" : ""}
           data-view-index={index}
         >
-          {view.name ?? view.type}
+          {viewLabel(view)}
         </button>
       ))}
     </div>
+  );
+}
+
+/** A view's tab label: its name, or its type. */
+export function viewLabel(view: BasesView): string {
+  return view.name ?? view.type;
+}
+
+/** View `index` of `views`, rendered as `content`, as a views layout receives it. */
+export function renderedView(
+  views: BasesView[],
+  index: number,
+  idPrefix: string,
+  content: ComponentChild,
+): RenderedView {
+  const view = views[index]!;
+  return {
+    view,
+    label: viewLabel(view),
+    content,
+    panelAttributes: viewPanelAttributes(idPrefix, index, views.length),
+  };
+}
+
+/** The default views layout: the view tabs, above the views with the active one shown. */
+export function DefaultViewsLayout({
+  views,
+  activeIndex,
+  idPrefix,
+  locale,
+}: ViewsLayoutProps): ComponentChild {
+  return (
+    <>
+      <ViewSelector
+        views={views.map((v) => v.view)}
+        activeIndex={activeIndex}
+        locale={locale}
+        idPrefix={idPrefix}
+      />
+      <div class="bases-view-container">
+        {views.map(({ view, content, panelAttributes }, index) => (
+          <div
+            class={index === activeIndex ? "bases-view is-active" : "bases-view"}
+            {...panelAttributes}
+            data-view-index={index}
+            data-view-type={view.type}
+          >
+            {content}
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 

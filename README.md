@@ -327,6 +327,26 @@ export function registerLeafletMap(userOpts?: Partial<LeafletMapPluginOptions>):
 
 In the renderer, these options are available via `props.options` and should be cast to the plugin's options type.
 
+### Laying Out Views
+
+A theme can replace how a base's views are laid out (by default, the view tabs above the views) with the `viewsLayout` option, in a `quartz.ts` override. It applies to `.base` pages and to bases embedded in notes. The layout receives each view already rendered, so it only arranges them:
+
+```ts title="quartz.ts (override)"
+ExternalPlugin.BasesPage({
+  viewsLayout: ({ views, activeIndex, idPrefix, locale }) => (
+    <MyTabs selected={activeIndex}>
+      {views.map(({ view, label, content, panelAttributes }) => (
+        <MyTab label={label} {...panelAttributes}>
+          {content}
+        </MyTab>
+      ))}
+    </MyTabs>
+  ),
+});
+```
+
+`panelAttributes` are a view's ARIA attributes as its tab's panel (`id`, `role`, `aria-labelledby`), and `idPrefix` is unique on the page, for the layout's own ids. The plugin's script only switches its own tabs, so a layout with its own tabs switches them itself. `DefaultViewsLayout` is exported for a layout that wraps the default one.
+
 ## Compiler API
 
 The expression engine is available as a public API for advanced usage. Import from `@quartz-community/bases-page/compiler`.
@@ -388,19 +408,20 @@ interface EvalContext {
 
 ## Package Exports
 
-- `.`: Main plugin entry (BasesPage, BasesBody, viewRegistry, registerCustomViews, compiler API, types)
+- `.`: Main plugin entry (BasesPage, BasesBody, viewRegistry, registerCustomViews, setViewsLayout, DefaultViewsLayout, compiler API, types)
 - `./types`: All type definitions
-- `./components`: React/Preact components (BasesBody, ViewSelector)
+- `./components`: React/Preact components (BasesBody, ViewSelector, DefaultViewsLayout)
 - `./registry`: View registry singleton and registerCustomViews helper
 - `./compiler`: Expression engine (compile, evaluate, evaluateFilter, resolvePropertyValue)
 
 ## Configuration Options
 
-| Option            | Type                                     | Default      | Description                                                                                                 |
-| :---------------- | :--------------------------------------- | :----------- | :---------------------------------------------------------------------------------------------------------- |
-| `defaultViewType` | `string`                                 | unset        | Open bases on their first view of this type. Unset, a base opens on its first view, as in Obsidian.         |
-| `linkResolution`  | `"absolute" \| "relative" \| "shortest"` | `"shortest"` | How to resolve internal links in view renderers. Should match `configuration.links.markdownLinkResolution`. |
-| `customViews`     | `Record<string, ViewRenderer>`           | `{}`         | Custom view renderers (keyed by view type; override or add view types). Requires a `quartz.ts` override.    |
+| Option            | Type                                     | Default      | Description                                                                                                                                      |
+| :---------------- | :--------------------------------------- | :----------- | :----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defaultViewType` | `string`                                 | unset        | Open bases on their first view of this type. Unset, a base opens on its first view, as in Obsidian.                                              |
+| `linkResolution`  | `"absolute" \| "relative" \| "shortest"` | `"shortest"` | How to resolve internal links in view renderers. Should match `configuration.links.markdownLinkResolution`.                                      |
+| `customViews`     | `Record<string, ViewRenderer>`           | `{}`         | Custom view renderers (keyed by view type; override or add view types). Requires a `quartz.ts` override.                                         |
+| `viewsLayout`     | `ViewsLayout`                            | unset        | Lays out a base's rendered views in place of the default view tabs (see [Laying Out Views](#laying-out-views)). Requires a `quartz.ts` override. |
 
 ## License
 

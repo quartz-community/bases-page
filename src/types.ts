@@ -75,6 +75,30 @@ export interface ViewTypeRegistration {
   options?: Record<string, unknown>;
 }
 
+/** One of a base's views, already rendered, as a views layout receives it */
+export interface RenderedView {
+  view: BasesView;
+  /** The view's tab label: its name, or its type */
+  label: string;
+  /** The view's content, or its empty state */
+  content: ComponentChild;
+  /** The view's ARIA attributes as its tab's panel (none for a single view) */
+  panelAttributes: Record<string, string | number>;
+}
+
+/** Props passed to a views layout */
+export interface ViewsLayoutProps {
+  views: RenderedView[];
+  /** The view the base opens on */
+  activeIndex: number;
+  /** Prefix of the tabs' and views' ids, unique on the page */
+  idPrefix: string;
+  locale: string;
+}
+
+/** Lays out a base's rendered views; the default puts the view tabs above them */
+export type ViewsLayout = (props: ViewsLayoutProps) => ComponentChild;
+
 // === Plugin Options ===
 
 /** Plugin options for BasesPage */
@@ -90,6 +114,12 @@ export interface BasesPageOptions {
    * at plugin init time, alongside (or overriding) built-in views.
    */
   customViews?: Record<string, ViewRenderer>;
+  /**
+   * Replaces how a base's views are laid out (the view tabs and the views), on a .base page and
+   * in a note that embeds a base. Passed via TS config override, like `customViews`. A layout
+   * with its own tabs switches them itself: the plugin's script only switches its own tabs.
+   */
+  viewsLayout?: ViewsLayout;
   /**
    * How to resolve internal links in view renderers. Should match the
    * `markdownLinkResolution` setting of the crawl-links plugin.

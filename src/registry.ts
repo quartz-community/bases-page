@@ -1,4 +1,4 @@
-import type { ViewTypeRegistration, ViewRenderer } from "./types";
+import type { ViewTypeRegistration, ViewRenderer, ViewsLayout } from "./types";
 
 /**
  * Symbol key for the global ViewRegistry singleton.
@@ -81,4 +81,17 @@ export function registerCustomViews(customs: Record<string, ViewRenderer>): void
   for (const [id, render] of Object.entries(customs)) {
     viewRegistry.register({ id, name: id, render });
   }
+}
+
+const LAYOUT_KEY = Symbol.for("@quartz-community/bases-page/viewsLayout");
+const layouts = globalThis as unknown as Record<symbol, ViewsLayout | undefined>;
+
+/** Replace how a base's views are laid out (`viewsLayout`); `undefined` restores the default. */
+export function setViewsLayout(layout: ViewsLayout | undefined): void {
+  layouts[LAYOUT_KEY] = layout;
+}
+
+/** The layout set with {@link setViewsLayout}, if any. */
+export function getViewsLayout(): ViewsLayout | undefined {
+  return layouts[LAYOUT_KEY];
 }
