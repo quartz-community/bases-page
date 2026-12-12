@@ -11,7 +11,7 @@ import type { Root as HtmlRoot, Element, ElementContent } from "hast";
 import { visit } from "unist-util-visit";
 import { decorateLinks, linkSettings } from "./components/shared/decorate";
 import { render } from "preact-render-to-string";
-import { h, Fragment } from "preact";
+import { h } from "preact";
 import { fromHtml } from "hast-util-from-html";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -23,11 +23,12 @@ import BasesBody from "./components/BasesBody";
 import type { BasesPageOptions, BasesData, QuartzPluginData } from "./types";
 import type { EvalContext } from "./compiler";
 import { registerBuiltinViews } from "./components/views";
-import { registerCustomViews, viewRegistry } from "./registry";
+import { getViewsLayout, registerCustomViews, setViewsLayout, viewRegistry } from "./registry";
 import { i18n } from "./i18n";
-import { ViewSelector, viewPanelAttributes } from "./components/ViewSelector";
+import { DefaultViewsLayout, renderedView } from "./components/ViewSelector";
 import { escapeHtml, findEmbeddedView, initialViewIndex } from "./views";
 import { siteHasTagPages } from "./tagPages";
+import { IdRoot } from "./idRoot";
 
 /**
  * What a .base page links to: the notes its views show, each view with its own filters (from
@@ -146,6 +147,9 @@ function createBasesCodeblockTransform(opts: BasesPageOptions | undefined): Tree
     if (opts?.customViews) {
       registerCustomViews(opts.customViews);
     }
+    if (opts?.viewsLayout) {
+      setViewsLayout(opts.viewsLayout);
+    }
 
     const locale = componentData.cfg?.locale ?? "en-US";
     const localeStrings = i18n(locale).components.bases;
@@ -153,6 +157,7 @@ function createBasesCodeblockTransform(opts: BasesPageOptions | undefined): Tree
     const slug = (componentData.fileData.slug as string) ?? "";
     const allSlugs = ((componentData.ctx as Record<string, unknown>)?.allSlugs as string[]) ?? [];
     const linkResolution = opts?.linkResolution ?? "shortest";
+    let basesOnPage = 0;
 
     visit(root, "element", (node: Element, index, parent) => {
       if (!parent || index === undefined) return;
@@ -196,6 +201,8 @@ function createBasesCodeblockTransform(opts: BasesPageOptions | undefined): Tree
         // ids unique among the note's blocks (bases.inline.ts renames repeats, e.g. a note
         // transcluded twice)
         `bases-${source && source !== fileData.slug ? "embed-" : ""}${blockIndex}`,
+        // numbered on the page: the id prefix above repeats across transcluded notes
+        `bases${basesOnPage++}`,
       );
       const fragment = fromHtml(htmlString, { fragment: true }) as HtmlRoot;
       // the site's link settings, as the links built-in applies them to the note's own links
@@ -231,6 +238,7 @@ function renderBasesInline(
   viewNameExact = false,
   tagPages?: boolean,
   idPrefix = "bases",
+  useIdPrefix = "bases",
 ): string {
   let views = basesData.views ?? [];
 
@@ -257,52 +265,40 @@ function renderBasesInline(
     if (reg?.css) viewCssChunks.push(reg.css);
   }
 
-  // Render the view selector
-  const selectorHtml = render(
-    h(Fragment, null, ViewSelector({ views, activeIndex: initialIndex, locale, idPrefix })),
-  );
-
-  // Render each view panel
-  const viewPanels = views.map((view, index) => {
+  const rendered = views.map((view, index) => {
     const { entries, total } = resolveBasesEntries(basesData, allFiles, view, selfContext, locale);
     const registration = viewRegistry.get(view.type);
     const Renderer = registration?.render;
-    const activeClass = index === initialIndex ? " is-active" : "";
-
-    let innerHtml: string;
-    if (entries.length === 0) {
-      innerHtml = `<div class="bases-empty">${localeStrings.noData}</div>`;
-    } else if (Renderer) {
-      innerHtml = render(
-        h(
-          Fragment,
-          null,
-          Renderer({
-            entries,
-            view,
-            basesData,
-            total,
-            locale,
-            slug,
-            allSlugs,
-            linkResolution,
-            propertyLabels: opts?.propertyLabels,
-            options: registration?.options,
-            tagPages,
-          }),
-        ),
-      );
-    } else {
-      innerHtml = `<div class="bases-empty">Unknown view type: ${view.type}</div>`;
-    }
-
-    const panel = Object.entries(viewPanelAttributes(idPrefix, index, views.length))
-      .map(([name, value]) => ` ${name}="${escapeHtml(String(value))}"`)
-      .join("");
-    return `<div class="bases-view${activeClass}"${panel} data-view-index="${index}" data-view-type="${view.type}">${innerHtml}</div>`;
+    const content =
+      entries.length === 0
+        ? h("div", { class: "bases-empty" }, localeStrings.noData)
+        : Renderer
+          ? Renderer({
+              entries,
+              view,
+              basesData,
+              total,
+              locale,
+              slug,
+              allSlugs,
+              linkResolution,
+              propertyLabels: opts?.propertyLabels,
+              options: registration?.options,
+              tagPages,
+            })
+          : h("div", { class: "bases-empty" }, `Unknown view type: ${view.type}`);
+    return renderedView(views, index, idPrefix, content);
   });
 
+  const Layout = getViewsLayout() ?? DefaultViewsLayout;
+  const layoutHtml = render(
+    h(
+      IdRoot,
+      { prefix: useIdPrefix },
+      h(Layout, { views: rendered, activeIndex: initialIndex, idPrefix, locale, embedded: true }),
+    ),
+  );
   const cssBlock = viewCssChunks.length > 0 ? `<style>${viewCssChunks.join("\n")}</style>` : "";
 
-  return `${cssBlock}${selectorHtml}<div class="bases-view-container">${viewPanels.join("")}</div>`;
+  return `${cssBlock}${layoutHtml}`;
 }

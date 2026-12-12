@@ -75,6 +75,29 @@ export interface ViewTypeRegistration {
   options?: Record<string, unknown>;
 }
 
+/** A rendered view, as a views layout receives it */
+export interface RenderedView {
+  view: BasesView;
+  label: string;
+  /** The view's output, or its empty state */
+  content: ComponentChild;
+  /** Tab panel ARIA attributes; empty for a single view */
+  panelAttributes: Record<string, string | number>;
+}
+
+export interface ViewsLayoutProps {
+  views: RenderedView[];
+  /** The view shown first */
+  activeIndex: number;
+  /** Unique on the page */
+  idPrefix: string;
+  locale: string;
+  /** In a note rather than on its own .base page */
+  embedded: boolean;
+}
+
+export type ViewsLayout = (props: ViewsLayoutProps) => ComponentChild;
+
 // === Plugin Options ===
 
 /** Plugin options for BasesPage */
@@ -90,6 +113,11 @@ export interface BasesPageOptions {
    * at plugin init time, alongside (or overriding) built-in views.
    */
   customViews?: Record<string, ViewRenderer>;
+  /**
+   * Replaces the view tabs and views, on .base pages and in notes. Set via TS config override.
+   * A layout with its own tabs switches them itself.
+   */
+  viewsLayout?: ViewsLayout;
   /**
    * How to resolve internal links in view renderers. Should match the
    * `markdownLinkResolution` setting of the crawl-links plugin.

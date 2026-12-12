@@ -1,6 +1,14 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { h } from "preact";
+import { useId } from "preact/hooks";
 import { render } from "preact-render-to-string";
-import type { QuartzPluginData } from "../src/types";
+import type {
+  BasesPageOptions,
+  QuartzPluginData,
+  ViewsLayout,
+  ViewsLayoutProps,
+} from "../src/types";
+import { setViewsLayout } from "../src/registry";
 import { freeIdPrefix, tabIndexForKey } from "../src/components/scripts/tabs";
 import { BasesPage } from "../src/pageType";
 
@@ -55,8 +63,9 @@ function transformCodeblocks(
   placeholders: Record<string, string>[],
   fileData: Record<string, unknown>,
   files = allFiles,
+  opts: BasesPageOptions = {},
 ): HNode {
-  const transform = BasesPage().treeTransforms!({} as never)[0]!;
+  const transform = BasesPage(opts).treeTransforms!({} as never)[0]!;
   const root = {
     type: "root" as const,
     children: placeholders.map((properties) => ({
@@ -247,6 +256,104 @@ describe("bases view tabs (WAI-ARIA tabs)", () => {
       (el) => el.properties!.id,
     );
     expect(ids.slice(0, 2)).toEqual(["bases-0-tab-0", "bases-0-tab-1"]);
+  });
+});
+
+describe("views layout (viewsLayout)", () => {
+  let received: ViewsLayoutProps | undefined;
+  afterEach(() => {
+    setViewsLayout(undefined);
+    received = undefined;
+  });
+
+  // records its props
+  const recording: ViewsLayout = (props) => {
+    received = props;
+    return h(
+      "ol",
+      { class: "test-layout" },
+      props.views.map((v) => h("li", null, v.content)),
+    );
+  };
+
+  it("lays out a .base page's views in place of the tabs", () => {
+    const html = render(
+      BasesBody({ viewsLayout: recording })({
+        fileData: { slug: "b.base", basesData },
+        allFiles,
+        cfg: { locale: "en-US" },
+        ctx: { allSlugs: [] },
+      } as never) as never,
+    );
+    expect(received!.activeIndex).toBe(0);
+    expect(received!.idPrefix).toBe("bases");
+    expect(received!.embedded).toBe(false);
+    expect(received!.views.map((v) => [v.view.type, v.panelAttributes.id, v.label])).toEqual([
+      ["table", "bases-view-0", "Table"],
+      ["list", "bases-view-1", "List"],
+      ["cards", "bases-view-2", "Cards"],
+    ]);
+    expect(html).not.toContain("bases-view-tabs");
+    expect(html).toContain('<ol class="test-layout">');
+    // the views' content renders inside it
+    expect(html).toContain('class="bases-table"');
+  });
+
+  it("lays out a note's embedded base too, with its own id prefix", () => {
+    const root = transformCodeblocks(
+      [{ dataQzBasesCodeblock: "0" }],
+      { slug: "note", basesBlocks: [basesData] },
+      allFiles,
+      { viewsLayout: recording },
+    );
+    expect(received!.idPrefix).toBe("bases-0");
+    expect(received!.embedded).toBe(true);
+    expect(received!.views.map((v) => v.panelAttributes.id)).toEqual([
+      "bases-0-view-0",
+      "bases-0-view-1",
+      "bases-0-view-2",
+    ]);
+    expect(elements(root, (el) => el.properties?.role === "tab")).toEqual([]);
+  });
+
+  it("gives each embedded base's useId ids a prefix of its own on the page", () => {
+    const Id = () => h("i", null, useId());
+    const withIds: ViewsLayout = () => h("div", null, h(Id, null), h(Id, null));
+    const note = (slug: string) => ({
+      slug,
+      frontmatter: { title: slug },
+      filePath: `${slug}.md`,
+      basesBlocks: [basesData],
+    });
+    // both are transcluded notes' first block, so both have the id prefix bases-embed-0
+    const root = transformCodeblocks(
+      [
+        { dataQzBasesCodeblock: "0", dataQzBasesSource: "x" },
+        { dataQzBasesCodeblock: "0", dataQzBasesSource: "y" },
+      ],
+      { slug: "note" },
+      [...allFiles, note("x"), note("y")] as unknown as QuartzPluginData[],
+      { viewsLayout: withIds },
+    );
+    const ids = elements(root, (el) => el.tagName === "i").map((el) =>
+      // Preact 10's useId puts its own `P` in front
+      String((el.children?.[0] as { value?: string } | undefined)?.value).replace(/^P/, ""),
+    );
+    expect(ids).toEqual(["bases0-0", "bases0-1", "bases1-0", "bases1-1"]);
+  });
+
+  it("restores the default layout when unset", () => {
+    setViewsLayout(recording);
+    setViewsLayout(undefined);
+    const html = render(
+      BasesBody()({
+        fileData: { slug: "b.base", basesData },
+        allFiles,
+        cfg: { locale: "en-US" },
+        ctx: { allSlugs: [] },
+      } as never) as never,
+    );
+    expect(tabsOf(html).tabs).toHaveLength(3);
   });
 });
 
