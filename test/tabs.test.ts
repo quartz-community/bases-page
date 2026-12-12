@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { h } from "preact";
+import { useId } from "preact/hooks";
 import { render } from "preact-render-to-string";
 import type {
   BasesPageOptions,
@@ -313,6 +314,32 @@ describe("views layout (viewsLayout)", () => {
       "bases-0-view-2",
     ]);
     expect(elements(root, (el) => el.properties?.role === "tab")).toEqual([]);
+  });
+
+  it("gives each embedded base's useId ids a prefix of its own on the page", () => {
+    const Id = () => h("i", null, useId());
+    const withIds: ViewsLayout = () => h("div", null, h(Id, null), h(Id, null));
+    const note = (slug: string) => ({
+      slug,
+      frontmatter: { title: slug },
+      filePath: `${slug}.md`,
+      basesBlocks: [basesData],
+    });
+    // both are transcluded notes' first block, so both have the id prefix bases-embed-0
+    const root = transformCodeblocks(
+      [
+        { dataQzBasesCodeblock: "0", dataQzBasesSource: "x" },
+        { dataQzBasesCodeblock: "0", dataQzBasesSource: "y" },
+      ],
+      { slug: "note" },
+      [...allFiles, note("x"), note("y")] as unknown as QuartzPluginData[],
+      { viewsLayout: withIds },
+    );
+    const ids = elements(root, (el) => el.tagName === "i").map((el) =>
+      // Preact 10's useId puts its own `P` in front
+      String((el.children?.[0] as { value?: string } | undefined)?.value).replace(/^P/, ""),
+    );
+    expect(ids).toEqual(["bases0-0", "bases0-1", "bases1-0", "bases1-1"]);
   });
 
   it("restores the default layout when unset", () => {
