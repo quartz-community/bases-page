@@ -27,6 +27,18 @@ export function linkDisplay(target: string): string {
   return file ? `${file} > ${sub}` : sub;
 }
 
+// The site's slugs as a Set, per allSlugs array (rebuilt if slugs were added since), so a link
+// check no longer scans every slug.
+const slugSets = new WeakMap<string[], { length: number; set: Set<string> }>();
+function slugSet(allSlugs: string[]): Set<string> {
+  let cached = slugSets.get(allSlugs);
+  if (!cached || cached.length !== allSlugs.length) {
+    cached = { length: allSlugs.length, set: new Set(allSlugs) };
+    slugSets.set(allSlugs, cached);
+  }
+  return cached.set;
+}
+
 /** Whether an internal href (as transformLink returns it) points at a page of the site. */
 export function isResolvedLink(href: string, ctx: RenderCtx): boolean {
   if (ctx.allSlugs.length === 0) return true;
@@ -40,8 +52,11 @@ export function isResolvedLink(href: string, ctx: RenderCtx): boolean {
   }
   let slug = path.replace(/^\/+/, "");
   if (slug === "" || slug.endsWith("/")) slug += "index";
-  return ctx.allSlugs.some(
-    (candidate) => candidate === slug || candidate === `${slug}/index` || `${candidate}/` === slug,
+  const slugs = slugSet(ctx.allSlugs);
+  return (
+    slugs.has(slug) ||
+    slugs.has(`${slug}/index`) ||
+    (slug.endsWith("/") && slugs.has(slug.slice(0, -1)))
   );
 }
 

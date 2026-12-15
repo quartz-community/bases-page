@@ -26,7 +26,7 @@ import { registerBuiltinViews } from "./components/views";
 import { registerCustomViews, viewRegistry } from "./registry";
 import { i18n } from "./i18n";
 import { ViewSelector, viewPanelAttributes } from "./components/ViewSelector";
-import { escapeHtml, findEmbeddedView, initialViewIndex } from "./views";
+import { contentSlugs, escapeHtml, findEmbeddedView, initialViewIndex } from "./views";
 import { siteHasTagPages } from "./tagPages";
 
 /**
@@ -176,10 +176,6 @@ function createBasesCodeblockTransform(opts: BasesPageOptions | undefined): Tree
 
       const selfContext = buildSelfContext(owner);
 
-      const baseSlugs = new Set(allSlugs.filter((s) => s.endsWith(".base")));
-      const baseAliases = new Set([...baseSlugs].map((s) => s.replace(/\.base$/, "")));
-      const contentSlugs = allSlugs.filter((s) => !baseSlugs.has(s) && !baseAliases.has(s));
-
       const htmlString = renderBasesInline(
         basesData,
         allFiles,
@@ -187,7 +183,7 @@ function createBasesCodeblockTransform(opts: BasesPageOptions | undefined): Tree
         localeStrings,
         opts,
         slug,
-        contentSlugs,
+        contentSlugs(allSlugs),
         linkResolution,
         viewName,
         selfContext,

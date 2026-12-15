@@ -13,9 +13,27 @@ export function compile(expression: string): CompiledExpression {
   return compileAst(ast);
 }
 
+// An expression's compiled form, kept: a base evaluates each filter and formula once per file
+// (and per view), and compiled instructions are never mutated.
+const compiledCache = new Map<string, CompiledExpression | { error: unknown }>();
+
+function compileCached(expression: string): CompiledExpression {
+  let cached = compiledCache.get(expression);
+  if (!cached) {
+    try {
+      cached = compile(expression);
+    } catch (error) {
+      cached = { error };
+    }
+    compiledCache.set(expression, cached);
+  }
+  if ("error" in cached) throw cached.error;
+  return cached;
+}
+
 export function evaluate(expression: string, context: EvalContext): unknown {
   try {
-    const compiled = compile(expression);
+    const compiled = compileCached(expression);
     return interpret(compiled.instructions, context);
   } catch (error) {
     // Obsidian shows a formula's error in place of its value
