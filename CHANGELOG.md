@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.7
+
+### Patch Changes
+
+- 037657d: Bases build much faster on larger sites. Every view of every base (and every page a base is embedded in) re-read the properties of every file of the site, and parsed each filter and formula again for each file. Now the files' values are gathered once per build, compiled expressions are kept, formulas are evaluated only for the files a view lists, and link checks look slugs up instead of scanning them. On a site of 1,000 notes with 11 bases, bases-page took 1.7s instead of 16.6s; the output is unchanged.
+- e7c8607: Built with `@quartz-community/utils` 1.3.6 instead of 1.3.2. The plugin bundles utils, so these link fixes reach it only now:
+
+  - Links resolve as Obsidian resolves them (utils 1.3.5): when several pages match a name, those under the linking page's folder come first; a `./` target is relative to the page; a `/` target is a path from the root.
+  - A target starting with `../` stays under the site's base path (utils 1.3.4).
+  - A path ending in "undefined" keeps it: `[[JavaScript undefined]]` links to `javascript-undefined` (utils 1.3.3).
+  - Resolving a link no longer scans every page of the site (utils 1.3.6).
+
 ## 1.5.6
 
 ### Patch Changes
