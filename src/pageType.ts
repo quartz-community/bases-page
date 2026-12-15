@@ -18,7 +18,7 @@ import { join } from "path";
 import { joinSegments, slugifyFilePath } from "@quartz-community/utils";
 import type { SimpleSlug } from "@quartz-community/utils";
 import { parseBasesData } from "./parser";
-import { buildSelfContext, resolveBasesEntries } from "./resolver";
+import { buildSelfContext, resolveBasesEntries, viewSlugs } from "./resolver";
 import BasesBody from "./components/BasesBody";
 import type { BasesPageOptions, BasesData, QuartzPluginData } from "./types";
 import type { EvalContext } from "./compiler";
@@ -42,8 +42,8 @@ export function linkedSlugs(
   const slugs = new Set<SimpleSlug>();
   const views = basesData.views && basesData.views.length > 0 ? basesData.views : [undefined];
   for (const view of views) {
-    for (const entry of resolveBasesEntries(basesData, allFileData, view, selfContext).entries) {
-      slugs.add(entry.slug as SimpleSlug);
+    for (const slug of viewSlugs(basesData, allFileData, view, selfContext)) {
+      slugs.add(slug as SimpleSlug);
     }
   }
   return [...slugs];

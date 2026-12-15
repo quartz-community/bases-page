@@ -706,10 +706,22 @@ export function isEmptySortValue(value: unknown): boolean {
  * `[true, 5, "b", date("2024-01-01"), 2, "A", false].sort()` is 2, 5, 2024-01-01, A, b, false, true.
  */
 export function compareForSort(a: unknown, b: unknown, locale = "en"): number {
-  const numberA = sortNumber(a);
-  const numberB = sortNumber(b);
-  if (numberA !== undefined && numberB !== undefined) return numberA - numberB;
-  return collator(locale).compare(sortText(a), sortText(b));
+  return compareSortKeys(sortKey(a), sortKey(b), locale);
+}
+
+/** A value as {@link compareSortKeys} compares it, worked out once (sorting compares it often). */
+export type SortKey = { empty: boolean; number: number | undefined; value: unknown; text?: string };
+
+export function sortKey(value: unknown): SortKey {
+  return { empty: isEmptySortValue(value), number: sortNumber(value), value };
+}
+
+/** {@link compareForSort} of two values' sort keys (both non-empty). */
+export function compareSortKeys(a: SortKey, b: SortKey, locale = "en"): number {
+  if (a.number !== undefined && b.number !== undefined) return a.number - b.number;
+  a.text ??= sortText(a.value);
+  b.text ??= sortText(b.value);
+  return collator(locale).compare(a.text, b.text);
 }
 
 // ---------------------------------------------------------------------------- equality
