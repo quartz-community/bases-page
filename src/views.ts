@@ -39,3 +39,21 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
 }
+
+const contentSlugCache = new WeakMap<string[], { length: number; slugs: string[] }>();
+
+/**
+ * The site's slugs without .base pages and their aliases (what bases link to), once per allSlugs
+ * array (again if slugs were added since): every page with a base used to filter them anew.
+ */
+export function contentSlugs(allSlugs: string[]): string[] {
+  let cached = contentSlugCache.get(allSlugs);
+  if (!cached || cached.length !== allSlugs.length) {
+    const baseSlugs = new Set(allSlugs.filter((s) => s.endsWith(".base")));
+    const baseAliases = new Set([...baseSlugs].map((s) => s.replace(/\.base$/, "")));
+    const slugs = allSlugs.filter((s) => !baseSlugs.has(s) && !baseAliases.has(s));
+    cached = { length: allSlugs.length, slugs };
+    contentSlugCache.set(allSlugs, cached);
+  }
+  return cached.slugs;
+}

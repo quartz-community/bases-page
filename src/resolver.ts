@@ -268,15 +268,24 @@ function sortEntries(entries: BasesEntry[], view?: BasesView, locale = "en"): Ba
   });
 }
 
-export function resolveBasesEntries(
-  basesData: BasesData,
-  allFiles: QuartzPluginData[],
-  view?: BasesView,
-  selfContext?: EvalContext["self"],
-  locale?: string,
-): { entries: BasesEntry[]; total: number } {
-  const entries: BasesEntry[] = [];
-  const formulas = basesData.formulas ?? {};
+type IndexedFile = {
+  fileData: QuartzPluginData;
+  slug: string;
+  frontmatter: Record<string, unknown>;
+  fileProperties: BasesEntry["fileProperties"];
+  properties: Record<string, unknown>;
+  file: EvalContext["file"];
+};
+
+type FileIndex = { files: IndexedFile[]; lookup: Map<string, EvalContext["file"]> };
+
+// The file values of a build's files, built once per `allFiles` array: every base and view
+// (and every page a base is embedded in) resolves against the same files.
+const fileIndexCache = new WeakMap<object, FileIndex & { length: number }>();
+
+function fileIndex(allFiles: QuartzPluginData[]): FileIndex {
+  const cached = fileIndexCache.get(allFiles);
+  if (cached && cached.length === allFiles.length) return cached;
 
   // file.backlinks: the notes linking to each slug
   const backlinks = new Map<string, string[]>();
@@ -292,46 +301,52 @@ export function resolveBasesEntries(
     }
   }
 
-  const fileLookup = new Map<string, EvalContext["file"]>();
+  const files: IndexedFile[] = [];
+  const lookup = new Map<string, EvalContext["file"]>();
   for (const fd of allFiles) {
     if ((fd as { unlisted?: unknown }).unlisted === true) continue;
     if (!isSourceFile(fd)) continue;
-    const fdSlug = typeof fd.slug === "string" ? fd.slug : "";
-    if (!fdSlug) continue;
-    const fdPath = getFilePath(fd, fdSlug);
-    const fm = (fd.frontmatter ?? {}) as Record<string, unknown>;
-    const fp = buildFileProperties(fd, fdSlug, fm);
-    fp.backlinks = backlinks.get(fdSlug) ?? [];
-    const fileValue: EvalContext["file"] = evalFile(fp, noteProperties(fd));
+    const slug = typeof fd.slug === "string" ? fd.slug : "";
+    if (!slug) continue;
+    // As in Obsidian, .base files are files too: an unfiltered base lists them.
+    const frontmatter = (fd.frontmatter ?? {}) as Record<string, unknown>;
+    const fileProperties = buildFileProperties(fd, slug, frontmatter);
+    fileProperties.backlinks = backlinks.get(slug) ?? [];
+    const properties = noteProperties(fd);
+    const file = evalFile(fileProperties, properties);
+    files.push({ fileData: fd, slug, frontmatter, fileProperties, properties, file });
 
-    fileLookup.set(fdPath, fileValue);
+    const fdPath = getFilePath(fd, slug);
+    lookup.set(fdPath, file);
     const withoutExt = fdPath.replace(/\.md$/, "");
-    if (withoutExt !== fdPath) fileLookup.set(withoutExt, fileValue);
+    if (withoutExt !== fdPath) lookup.set(withoutExt, file);
 
     // Register by slug and basename so OFM's short embed names (e.g. "Apple"
     // from ![[Apple]]) resolve. First-registered wins to avoid ambiguous overwrites.
-    if (fdSlug && !fileLookup.has(fdSlug)) {
-      fileLookup.set(fdSlug, fileValue);
-    }
+    if (!lookup.has(slug)) lookup.set(slug, file);
     const base = getBaseName(fdPath);
-    if (base && !fileLookup.has(base)) {
-      fileLookup.set(base, fileValue);
-    }
+    if (base && !lookup.has(base)) lookup.set(base, file);
   }
 
-  for (const fileData of allFiles) {
-    if ((fileData as { unlisted?: unknown }).unlisted === true) continue;
-    if (!isSourceFile(fileData)) continue;
-    const slug = typeof fileData.slug === "string" ? fileData.slug : "";
-    if (!slug) continue;
+  const index = { files, lookup, length: allFiles.length };
+  fileIndexCache.set(allFiles, index);
+  return index;
+}
 
-    // As in Obsidian, .base files are files too: an unfiltered base lists them.
+export function resolveBasesEntries(
+  basesData: BasesData,
+  allFiles: QuartzPluginData[],
+  view?: BasesView,
+  selfContext?: EvalContext["self"],
+  locale?: string,
+): { entries: BasesEntry[]; total: number } {
+  const entries: BasesEntry[] = [];
+  const formulas = basesData.formulas ?? {};
 
-    const frontmatter = (fileData.frontmatter ?? {}) as Record<string, unknown>;
-    const fileProperties = buildFileProperties(fileData, slug, frontmatter);
-    fileProperties.backlinks = backlinks.get(slug) ?? [];
-    const properties = noteProperties(fileData);
-    const file = evalFile(fileProperties, properties);
+  const index = fileIndex(allFiles);
+  const fileLookup = index.lookup;
+
+  for (const { slug, frontmatter, fileProperties, properties, file } of index.files) {
     const context = {
       note: file.properties ?? properties,
       file,
@@ -343,14 +358,16 @@ export function resolveBasesEntries(
 
     // Evaluate formulas: on demand, so a formula can use one written after it (as in Obsidian)
     context.formula = lazyFormulas(formulas, context);
-    context.formula = Object.fromEntries(
-      Object.keys(formulas).map((name) => [name, context.formula[name]]),
-    );
 
     // Apply global filters
     if (!evaluateFilter(basesData.filters, context)) continue;
     // Apply view-specific filters
     if (view?.filters && !evaluateFilter(view.filters, context)) continue;
+
+    // only the entries' formulas: a filtered-out file's are never shown
+    context.formula = Object.fromEntries(
+      Object.keys(formulas).map((name) => [name, context.formula[name]]),
+    );
 
     const title =
       typeof frontmatter.title === "string"
