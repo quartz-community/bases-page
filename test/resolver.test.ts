@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildSelfContext, resolveBasesEntries } from "../src/resolver";
+import { buildSelfContext, resolveBasesEntries, viewSlugs } from "../src/resolver";
 import type { EvalContext } from "../src/compiler";
 import type { SimpleSlug } from "@quartz-community/utils";
 import type { BasesData, BasesView, FilePath, FullSlug, QuartzPluginData } from "../src/types";
@@ -1001,5 +1001,90 @@ describe("file.links, file.backlinks and file.properties as in Obsidian", () => 
     );
     expect(entries[0]?.formulaValues.k).toEqual(["status"]);
     expect(entries[0]?.formulaValues.t).toBeUndefined();
+  });
+});
+
+describe("a base's views share its filtered files", () => {
+  const selfFor = (path: string) => ({
+    file: { name: path, basename: path, path, folder: "", ext: "md", tags: [], links: [] },
+  });
+
+  it("resolves each `this` separately, also for the same base", () => {
+    const files = [makeFile({ slug: "a", links: ["x"] }), makeFile({ slug: "b", links: ["y"] })];
+    const basesData: BasesData = { filters: "file.links.contains(this)" };
+    const slugs = (self: string) =>
+      resolveBasesEntries(basesData, files, undefined, selfFor(self)).entries.map((e) => e.slug);
+    expect(slugs("x")).toEqual(["a"]);
+    expect(slugs("y")).toEqual(["b"]);
+    expect(slugs("x")).toEqual(["a"]);
+  });
+
+  it("resolves another build's files (a new allFiles) again", () => {
+    const basesData: BasesData = { filters: 'status == "done"' };
+    expect(resolveBasesEntries(basesData, baseFiles).entries.map((e) => e.slug)).toEqual([
+      "notes/alpha",
+    ]);
+    const rebuilt = [
+      makeFile({ slug: "notes/alpha", frontmatter: { status: "todo" } }),
+      makeFile({ slug: "notes/bravo", frontmatter: { status: "done" } }),
+    ];
+    expect(resolveBasesEntries(basesData, rebuilt).entries.map((e) => e.slug)).toEqual([
+      "notes/bravo",
+    ]);
+  });
+
+  it("gives each view its own filters, sort, limit and formula values", () => {
+    const basesData: BasesData = {
+      formulas: { doubled: "priority * 2" },
+      views: [],
+    };
+    const high: BasesView = { type: "table", filters: "priority > 3" };
+    const top: BasesView = {
+      type: "table",
+      sort: [{ property: "priority", direction: "ASC" }],
+      limit: 1,
+    };
+    const all = resolveBasesEntries(basesData, baseFiles);
+    expect(resolveBasesEntries(basesData, baseFiles, high).entries.map((e) => e.slug)).toEqual([
+      "notes/alpha",
+    ]);
+    expect(resolveBasesEntries(basesData, baseFiles, top).entries.map((e) => e.slug)).toEqual([
+      "notes/bravo",
+    ]);
+    const again = resolveBasesEntries(basesData, baseFiles);
+    expect(again.entries.map((e) => e.formulaValues.doubled)).toEqual([10, 4]);
+    expect(again.entries[0]?.formulaValues).not.toBe(all.entries[0]?.formulaValues);
+  });
+
+  it("alternating between two bases gives each its own files", () => {
+    const done: BasesData = { filters: 'status == "done"' };
+    const todo: BasesData = { filters: 'status == "todo"' };
+    for (let i = 0; i < 2; i++) {
+      expect(resolveBasesEntries(done, baseFiles).entries.map((e) => e.slug)).toEqual([
+        "notes/alpha",
+      ]);
+      expect(resolveBasesEntries(todo, baseFiles).entries.map((e) => e.slug)).toEqual([
+        "notes/bravo",
+      ]);
+    }
+  });
+});
+
+describe("viewSlugs", () => {
+  it("is the slugs the view shows, after the base's and the view's filters", () => {
+    const basesData: BasesData = { filters: "priority > 0" };
+    expect(viewSlugs(basesData, baseFiles).sort()).toEqual(["notes/alpha", "notes/bravo"]);
+    expect(viewSlugs(basesData, baseFiles, { type: "table", filters: "priority < 3" })).toEqual([
+      "notes/bravo",
+    ]);
+  });
+
+  it("with a limit, only the first entries in the view's sort", () => {
+    const view: BasesView = {
+      type: "table",
+      sort: [{ property: "priority", direction: "DESC" }],
+      limit: 1,
+    };
+    expect(viewSlugs({}, baseFiles, view)).toEqual(["notes/alpha"]);
   });
 });

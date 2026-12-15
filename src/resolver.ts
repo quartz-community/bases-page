@@ -1,7 +1,8 @@
 import type { BasesData, BasesEntry, BasesView, QuartzPluginData, SortEntry } from "./types";
 import { evaluate, evaluateFilter, resolvePropertyValue } from "./compiler";
 import type { EvalContext } from "./compiler";
-import { ErrorValue, TagValue, compareForSort, isEmptySortValue } from "./compiler/values";
+import { ErrorValue, TagValue, compareSortKeys, sortKey } from "./compiler/values";
+import type { SortKey } from "./compiler/values";
 import { statSync } from "fs";
 import { slugTag } from "@quartz-community/utils";
 import { withHash } from "./tags";
@@ -186,11 +187,9 @@ export function buildSelfContext(fileData: QuartzPluginData): NonNullable<EvalCo
  * One sort key: empty values last in either direction (as in Obsidian), the others by
  * compareForSort, reversed for DESC.
  */
-function compareSort(a: unknown, b: unknown, descending: boolean, locale: string): number {
-  const emptyA = isEmptySortValue(a);
-  const emptyB = isEmptySortValue(b);
-  if (emptyA || emptyB) return emptyA === emptyB ? 0 : emptyA ? 1 : -1;
-  const cmp = compareForSort(a, b, locale);
+function compareSort(a: SortKey, b: SortKey, descending: boolean, locale: string): number {
+  if (a.empty || b.empty) return a.empty === b.empty ? 0 : a.empty ? 1 : -1;
+  const cmp = compareSortKeys(a, b, locale);
   return descending ? -cmp : cmp;
 }
 
@@ -248,24 +247,32 @@ function buildSortKeys(view?: BasesView): SortEntry[] {
 
 function sortEntries(entries: BasesEntry[], view?: BasesView, locale = "en"): BasesEntry[] {
   const sortKeys = buildSortKeys(view);
-
-  return [...entries].sort((left, right) => {
-    for (const key of sortKeys) {
-      const leftValue = resolvePropertyValue(key.property, {
-        note: left.properties,
-        file: left.fileProperties,
-        formula: left.formulaValues,
-      });
-      const rightValue = resolvePropertyValue(key.property, {
-        note: right.properties,
-        file: right.fileProperties,
-        formula: right.formulaValues,
-      });
-      const cmp = compareSort(leftValue, rightValue, key.direction === "DESC", locale);
+  // each entry's sort values, worked out once (a sort compares an entry about log2(n) times)
+  const keyed = entries.map((entry) => ({
+    entry,
+    keys: sortKeys.map((key) =>
+      sortKey(
+        resolvePropertyValue(key.property, {
+          note: entry.properties,
+          file: entry.fileProperties,
+          formula: entry.formulaValues,
+        }),
+      ),
+    ),
+  }));
+  keyed.sort((left, right) => {
+    for (let i = 0; i < sortKeys.length; i++) {
+      const cmp = compareSort(
+        left.keys[i]!,
+        right.keys[i]!,
+        sortKeys[i]!.direction === "DESC",
+        locale,
+      );
       if (cmp !== 0) return cmp;
     }
     return 0;
   });
+  return keyed.map(({ entry }) => entry);
 }
 
 type IndexedFile = {
@@ -333,6 +340,81 @@ function fileIndex(allFiles: QuartzPluginData[]): FileIndex {
   return index;
 }
 
+type BaseMatch = IndexedFile & { context: EvalContext };
+
+// The files a base's top-level filters keep, with their evaluation contexts (formulas evaluated
+// on demand and kept): the same for each of the base's views, which are resolved one after
+// another. Only the last base's are kept: a note that embeds a base has its own `this`, and
+// keeping every note's would hold a context per file per note.
+let lastMatches:
+  | {
+      index: FileIndex;
+      basesData: BasesData;
+      selfContext: EvalContext["self"] | undefined;
+      locale: string | undefined;
+      matches: BaseMatch[];
+    }
+  | undefined;
+
+function baseMatches(
+  basesData: BasesData,
+  allFiles: QuartzPluginData[],
+  selfContext: EvalContext["self"] | undefined,
+  locale: string | undefined,
+): BaseMatch[] {
+  const index = fileIndex(allFiles);
+  const last = lastMatches;
+  if (
+    last &&
+    last.index === index &&
+    last.basesData === basesData &&
+    last.selfContext === selfContext &&
+    last.locale === locale
+  ) {
+    return last.matches;
+  }
+
+  const formulas = basesData.formulas ?? {};
+  const matches: BaseMatch[] = [];
+  for (const indexed of index.files) {
+    const { properties, file } = indexed;
+    const context: EvalContext = {
+      note: file.properties ?? properties,
+      file,
+      formula: {} as Record<string, unknown>,
+      self: selfContext,
+      locale,
+      _fileLookup: index.lookup,
+    };
+    // Evaluate formulas: on demand, so a formula can use one written after it (as in Obsidian)
+    context.formula = lazyFormulas(formulas, context);
+    if (evaluateFilter(basesData.filters, context)) matches.push({ ...indexed, context });
+  }
+  lastMatches = { index, basesData, selfContext, locale, matches };
+  return matches;
+}
+
+/**
+ * The slugs a view shows (all of them, unsorted, unless the view has a limit): what a base
+ * page links to. Only filters, without the entries' display values.
+ */
+export function viewSlugs(
+  basesData: BasesData,
+  allFiles: QuartzPluginData[],
+  view?: BasesView,
+  selfContext?: EvalContext["self"],
+  locale?: string,
+): string[] {
+  if (view?.limit) {
+    return resolveBasesEntries(basesData, allFiles, view, selfContext, locale).entries.map(
+      (entry) => entry.slug,
+    );
+  }
+  return baseMatches(basesData, allFiles, selfContext, locale)
+    .filter(({ context }) => !view?.filters || evaluateFilter(view.filters, context))
+    .map(({ slug }) => slug);
+}
+
 export function resolveBasesEntries(
   basesData: BasesData,
   allFiles: QuartzPluginData[],
@@ -342,30 +424,15 @@ export function resolveBasesEntries(
 ): { entries: BasesEntry[]; total: number } {
   const entries: BasesEntry[] = [];
   const formulas = basesData.formulas ?? {};
+  const fileLookup = fileIndex(allFiles).lookup;
 
-  const index = fileIndex(allFiles);
-  const fileLookup = index.lookup;
-
-  for (const { slug, frontmatter, fileProperties, properties, file } of index.files) {
-    const context = {
-      note: file.properties ?? properties,
-      file,
-      formula: {} as Record<string, unknown>,
-      self: selfContext,
-      locale,
-      _fileLookup: fileLookup,
-    };
-
-    // Evaluate formulas: on demand, so a formula can use one written after it (as in Obsidian)
-    context.formula = lazyFormulas(formulas, context);
-
-    // Apply global filters
-    if (!evaluateFilter(basesData.filters, context)) continue;
+  for (const match of baseMatches(basesData, allFiles, selfContext, locale)) {
+    const { slug, frontmatter, fileProperties, properties, file, context } = match;
     // Apply view-specific filters
     if (view?.filters && !evaluateFilter(view.filters, context)) continue;
 
     // only the entries' formulas: a filtered-out file's are never shown
-    context.formula = Object.fromEntries(
+    const formulaValues = Object.fromEntries(
       Object.keys(formulas).map((name) => [name, context.formula[name]]),
     );
 
@@ -383,7 +450,7 @@ export function resolveBasesEntries(
       const list = file[key];
       if (!Array.isArray(list)) continue;
       linkedFiles[`file.${key}`] = asFiles(list);
-      for (const [name, value] of Object.entries(context.formula)) {
+      for (const [name, value] of Object.entries(formulaValues)) {
         if (value === list) linkedFiles[`formula.${name}`] = linkedFiles[`file.${key}`]!;
       }
     }
@@ -392,7 +459,7 @@ export function resolveBasesEntries(
       title,
       properties,
       fileProperties,
-      formulaValues: context.formula,
+      formulaValues,
       linkedFiles,
     });
   }
