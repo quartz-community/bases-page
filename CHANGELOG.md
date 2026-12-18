@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.9
+
+### Patch Changes
+
+- e5fb04b: A site without any Bases blocks builds a little faster: pages are no longer searched for Bases placeholders when no page has one.
+
 ## 1.5.8
 
 ### Patch Changes
