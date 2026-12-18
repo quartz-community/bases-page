@@ -125,6 +125,20 @@ export const BasesPage: QuartzPageTypePlugin<BasesPageOptions> = (opts) => ({
   },
 });
 
+const basesBlocksBySite = new WeakMap<object, boolean>();
+
+/** Whether any page of the site has a Bases block (inline or an embedded .base file). */
+function siteHasBasesBlocks(allFiles: QuartzPluginData[]): boolean {
+  let known = basesBlocksBySite.get(allFiles);
+  if (known === undefined) {
+    known = allFiles.some(
+      (file) => ((file as Record<string, unknown>).basesBlocks as unknown[] | undefined)?.length,
+    );
+    basesBlocksBySite.set(allFiles, known);
+  }
+  return known;
+}
+
 /**
  * Creates a tree transform that resolves `data-qz-bases-codeblock` placeholder
  * divs at render time, replacing them with fully rendered Bases views.
@@ -137,6 +151,13 @@ function createBasesCodeblockTransform(opts: BasesPageOptions | undefined): Tree
   return (root: HtmlRoot, _slug: FullSlug, componentData: QuartzComponentProps) => {
     const fileData = componentData.fileData as Record<string, unknown>;
     const allFilesForLookup = (componentData.allFiles ?? []) as QuartzPluginData[];
+    // A placeholder comes from a page's Bases blocks (its own or a transcluded note's): on a site
+    // without any, no page has one, and the walk below is skipped (it ran on every page).
+    if (
+      !(fileData.basesBlocks as unknown[] | undefined)?.length &&
+      !siteHasBasesBlocks(allFilesForLookup)
+    )
+      return;
 
     // Ensure built-in views are registered
     if (!builtinViewsRegistered) {
