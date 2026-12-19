@@ -120,9 +120,19 @@ function uniqueTabIds(page, tabs, seen) {
     );
   };
   const pairs = Array.from(tabs, (tab) => [tab, panelOf(tab)]);
-  const ids = pairs.flatMap(([tab, panel]) => [tab.id, panel?.id].filter(Boolean));
-  if (ids.length > 0 && !ids.some((id) => seen.has(id))) {
-    ids.forEach((id) => seen.add(id));
+  const owned = pairs.flatMap((pair) => pair.filter((el) => el && el.id));
+  // an id is taken by an earlier base, or by another element in the document (a base in
+  // another popover preview)
+  const clashes = (el) => seen.has(el.id) || (document.getElementById(el.id) ?? el) !== el;
+  if (owned.length > 0 && !owned.some(clashes)) {
+    owned.forEach((el) => seen.add(el.id));
+    // Quartz prefixes the ids in a popover preview (`popover-internal-`) but not the references
+    // to them: point each tab and panel at the other again.
+    for (const [tab, panel] of pairs) {
+      if (!panel || !tab.id || !panel.id) continue;
+      tab.setAttribute("aria-controls", panel.id);
+      panel.setAttribute("aria-labelledby", tab.id);
+    }
     return;
   }
   const base = (tabs[0].id || "bases-tab-0").replace(/-tab-\d+$/, "");
@@ -181,8 +191,9 @@ function initTabs(page, cleanupFns, seenIds) {
   });
 }
 
-function initBases() {
-  const pages = document.querySelectorAll(".bases-page");
+/** Sets up the bases in `root`: the page, or a popover preview of another page. */
+function initBases(root = document) {
+  const pages = root.querySelectorAll(".bases-page");
   if (pages.length === 0) return;
   const cleanupFns = [];
   const seenIds = new Set();
@@ -206,6 +217,11 @@ document.addEventListener("nav", () => {
 });
 document.addEventListener("render", () => {
   initBases();
+});
+// A popover preview (Quartz 5.6+) holds the bases of another page: set up only those.
+document.addEventListener("popover", (event) => {
+  const element = event.detail?.element;
+  if (element) initBases(element);
 });
 
 initBases();
