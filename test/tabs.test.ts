@@ -250,6 +250,27 @@ describe("bases view tabs (WAI-ARIA tabs)", () => {
   });
 });
 
+describe("a .base page in a popover preview", () => {
+  const renderBody = (basesData: unknown) =>
+    render(
+      BasesBody()({
+        fileData: { slug: "b.base", basesData },
+        allFiles,
+        cfg: { locale: "en-US" },
+        ctx: { allSlugs: [] },
+      } as never) as never,
+    );
+
+  it("marks the base as the page body a preview shows (popover-hint)", () => {
+    const html = renderBody({ views: [{ type: "table", name: "Table" }] });
+    expect(html).toMatch(/^<div class="bases-page popover-hint"/);
+  });
+
+  it("marks the empty states too", () => {
+    expect(renderBody({ views: [] })).toMatch(/^<div class="bases-page bases-empty popover-hint"/);
+  });
+});
+
 describe("tab keys", () => {
   it("move left and right, wrapping around, and to the first and last tab", () => {
     expect(tabIndexForKey("ArrowRight", 0, 3)).toBe(1);

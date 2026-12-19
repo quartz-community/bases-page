@@ -36,12 +36,12 @@ export default ((opts?: BasesPageOptions) => {
     const linkResolution = basesOptions?.linkResolution ?? "shortest";
 
     if (!basesData) {
-      return <div class="bases-page bases-empty">{localeStrings.noData}</div>;
+      return <div class="bases-page bases-empty popover-hint">{localeStrings.noData}</div>;
     }
 
     const views = basesData.views ?? [];
     if (views.length === 0) {
-      return <div class="bases-page bases-empty">{localeStrings.noViews}</div>;
+      return <div class="bases-page bases-empty popover-hint">{localeStrings.noViews}</div>;
     }
 
     const initialIndex = initialViewIndex(views, basesOptions?.defaultViewType);
@@ -63,7 +63,9 @@ export default ((opts?: BasesPageOptions) => {
     }
 
     return (
-      <div class="bases-page" data-initial-view={initialIndex}>
+      // `popover-hint`: a preview of the .base page shows the base (it is the page's body, as a
+      // content page's article is)
+      <div class="bases-page popover-hint" data-initial-view={initialIndex}>
         {viewCssChunks.length > 0 && (
           <style dangerouslySetInnerHTML={{ __html: viewCssChunks.join("\n") }} />
         )}

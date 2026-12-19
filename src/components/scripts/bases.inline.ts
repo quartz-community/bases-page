@@ -191,14 +191,24 @@ function initTabs(page, cleanupFns, seenIds) {
   });
 }
 
+/**
+ * Bases already set up. `nav`, `render` (encrypted-pages fires one after an unlock) and the
+ * script's first run can each reach the same base: setting it up again added another click handler
+ * (one click sorted two steps) and reset the selected view. Cleared by the cleanup that removes
+ * the handlers.
+ */
+const ready = new WeakSet();
+
 /** Sets up the bases in `root`: the page, or a popover preview of another page. */
 function initBases(root = document) {
-  const pages = root.querySelectorAll(".bases-page");
+  const pages = Array.from(root.querySelectorAll(".bases-page")).filter((page) => !ready.has(page));
   if (pages.length === 0) return;
   const cleanupFns = [];
   const seenIds = new Set();
 
   pages.forEach((page) => {
+    ready.add(page);
+    cleanupFns.push(() => ready.delete(page));
     initTabs(page, cleanupFns, seenIds);
     initTables(page, cleanupFns);
   });
