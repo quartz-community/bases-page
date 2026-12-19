@@ -1,9 +1,20 @@
-// @ts-nocheck
 import { freeIdPrefix, tabIndexForKey } from "./tabs";
 
-function setActiveView(page, index) {
-  const tabs = page.querySelectorAll(".bases-view-tabs button");
-  const views = page.querySelectorAll(".bases-view");
+/** A row group of a grouped table: its heading row, its summary rows and its data rows. */
+interface RowGroup {
+  header: HTMLTableRowElement | null;
+  summaries: HTMLTableRowElement[];
+  rows: HTMLTableRowElement[];
+}
+
+type SortDirection = "asc" | "desc" | "none";
+
+/** Each sorted table's rows in their built order, for going back to "none". */
+const originalOrder = new WeakMap<HTMLTableElement, HTMLTableRowElement[]>();
+
+function setActiveView(page: HTMLElement, index: number) {
+  const tabs = page.querySelectorAll<HTMLButtonElement>(".bases-view-tabs button");
+  const views = page.querySelectorAll<HTMLElement>(".bases-view");
 
   tabs.forEach((tab) => {
     const active = tab.dataset.viewIndex === String(index);
@@ -17,7 +28,7 @@ function setActiveView(page, index) {
   });
 }
 
-function compareValues(a, b) {
+function compareValues(a: string, b: string): number {
   const numA = Number(a);
   const numB = Number(b);
   if (!Number.isNaN(numA) && !Number.isNaN(numB)) return numA - numB;
@@ -25,11 +36,15 @@ function compareValues(a, b) {
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
 }
 
-function sortDataRows(rows, columnIndex, direction) {
+function sortDataRows(
+  rows: HTMLTableRowElement[],
+  columnIndex: number,
+  direction: SortDirection,
+): HTMLTableRowElement[] {
   if (rows.length === 0) return rows;
   rows.sort((rowA, rowB) => {
-    const cellA = rowA.children[columnIndex];
-    const cellB = rowB.children[columnIndex];
+    const cellA = rowA.children[columnIndex] as HTMLElement | undefined;
+    const cellB = rowB.children[columnIndex] as HTMLElement | undefined;
     const valueA = cellA?.dataset?.value ?? cellA?.textContent ?? "";
     const valueB = cellB?.dataset?.value ?? cellB?.textContent ?? "";
     return compareValues(valueA, valueB);
@@ -38,24 +53,24 @@ function sortDataRows(rows, columnIndex, direction) {
   return rows;
 }
 
-function sortTable(table, columnIndex, direction) {
+function sortTable(table: HTMLTableElement, columnIndex: number, direction: SortDirection) {
   const body = table.querySelector("tbody");
   if (!body) return;
   const allRows = Array.from(body.querySelectorAll("tr"));
   if (direction === "none") {
-    const original = table._originalOrder;
+    const original = originalOrder.get(table);
     if (original) {
       original.forEach((row) => body.appendChild(row));
     }
     return;
   }
-  if (!table._originalOrder) {
-    table._originalOrder = Array.from(allRows);
+  if (!originalOrder.has(table)) {
+    originalOrder.set(table, Array.from(allRows));
   }
   const hasGroups = allRows.some((row) => row.classList.contains("bases-table-group-header"));
   if (hasGroups) {
-    const groups = [];
-    let currentGroup = null;
+    const groups: RowGroup[] = [];
+    let currentGroup: RowGroup | null = null;
     for (const row of allRows) {
       if (row.classList.contains("bases-table-group-header")) {
         currentGroup = { header: row, summaries: [], rows: [] };
@@ -84,14 +99,15 @@ function sortTable(table, columnIndex, direction) {
   }
 }
 
-function initTables(page, cleanupFns) {
-  const tables = page.querySelectorAll(".bases-table");
+function initTables(page: HTMLElement, cleanupFns: Array<() => void>) {
+  const tables = page.querySelectorAll<HTMLTableElement>(".bases-table");
   tables.forEach((table) => {
-    const headers = table.querySelectorAll("th[data-sortable='true']");
+    const headers = table.querySelectorAll<HTMLTableCellElement>("th[data-sortable='true']");
     headers.forEach((header, index) => {
       const handler = () => {
         const current = header.dataset.sortDirection || "none";
-        const next = current === "asc" ? "desc" : current === "desc" ? "none" : "asc";
+        const next: SortDirection =
+          current === "asc" ? "desc" : current === "desc" ? "none" : "asc";
         headers.forEach((th) => {
           if (th !== header) th.dataset.sortDirection = "none";
           th.classList.remove("is-sorted-asc", "is-sorted-desc");
@@ -112,18 +128,24 @@ function initTables(page, cleanupFns) {
  * can be on a page twice, e.g. transcluded), keeping each tab's aria-controls and each view's
  * aria-labelledby pointing at the other.
  */
-function uniqueTabIds(page, tabs, seen) {
-  const panelOf = (tab) => {
+function uniqueTabIds(page: HTMLElement, tabs: NodeListOf<HTMLButtonElement>, seen: Set<string>) {
+  const panelOf = (tab: HTMLButtonElement): HTMLElement | undefined => {
     const index = tab.dataset.viewIndex;
-    return Array.from(page.querySelectorAll(".bases-view")).find(
+    return Array.from(page.querySelectorAll<HTMLElement>(".bases-view")).find(
       (view) => view.dataset.viewIndex === index && view.closest(".bases-page") === page,
     );
   };
-  const pairs = Array.from(tabs, (tab) => [tab, panelOf(tab)]);
-  const owned = pairs.flatMap((pair) => pair.filter((el) => el && el.id));
+  const pairs = Array.from(tabs, (tab): [HTMLButtonElement, HTMLElement | undefined] => [
+    tab,
+    panelOf(tab),
+  ]);
+  const owned = pairs.flatMap(([tab, panel]) =>
+    [tab, panel].filter((el): el is HTMLElement => !!el && el.id !== ""),
+  );
   // an id is taken by an earlier base, or by another element in the document (a base in
   // another popover preview)
-  const clashes = (el) => seen.has(el.id) || (document.getElementById(el.id) ?? el) !== el;
+  const clashes = (el: HTMLElement) =>
+    seen.has(el.id) || (document.getElementById(el.id) ?? el) !== el;
   if (owned.length > 0 && !owned.some(clashes)) {
     owned.forEach((el) => seen.add(el.id));
     // Quartz prefixes the ids in a popover preview (`popover-internal-`) but not the references
@@ -135,7 +157,7 @@ function uniqueTabIds(page, tabs, seen) {
     }
     return;
   }
-  const base = (tabs[0].id || "bases-tab-0").replace(/-tab-\d+$/, "");
+  const base = (tabs[0]!.id || "bases-tab-0").replace(/-tab-\d+$/, "");
   const prefix = freeIdPrefix(
     base,
     (p) =>
@@ -160,8 +182,8 @@ function uniqueTabIds(page, tabs, seen) {
   }
 }
 
-function initTabs(page, cleanupFns, seenIds) {
-  const tabs = page.querySelectorAll(".bases-view-tabs button");
+function initTabs(page: HTMLElement, cleanupFns: Array<() => void>, seenIds: Set<string>) {
+  const tabs = page.querySelectorAll<HTMLButtonElement>(".bases-view-tabs button");
   if (tabs.length === 0) return;
   uniqueTabIds(page, tabs, seenIds);
   const initial = parseInt(page.dataset.initialView || "0", 10);
@@ -174,13 +196,13 @@ function initTabs(page, cleanupFns, seenIds) {
       setActiveView(page, Number.isNaN(index) ? 0 : index);
     };
     // Left/Right (wrapping), Home and End move to a tab and select it
-    const onKeydown = (e) => {
+    const onKeydown = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const next = tabIndexForKey(e.key, position, list.length);
       if (next === undefined) return;
       e.preventDefault();
-      list[next].focus();
-      list[next].click();
+      list[next]!.focus();
+      list[next]!.click();
     };
     tab.addEventListener("click", select);
     tab.addEventListener("keydown", onKeydown);
@@ -197,14 +219,16 @@ function initTabs(page, cleanupFns, seenIds) {
  * (one click sorted two steps) and reset the selected view. Cleared by the cleanup that removes
  * the handlers.
  */
-const ready = new WeakSet();
+const ready = new WeakSet<Element>();
 
 /** Sets up the bases in `root`: the page, or a popover preview of another page. */
-function initBases(root = document) {
-  const pages = Array.from(root.querySelectorAll(".bases-page")).filter((page) => !ready.has(page));
+function initBases(root: Document | Element = document) {
+  const pages = Array.from(root.querySelectorAll<HTMLElement>(".bases-page")).filter(
+    (page) => !ready.has(page),
+  );
   if (pages.length === 0) return;
-  const cleanupFns = [];
-  const seenIds = new Set();
+  const cleanupFns: Array<() => void> = [];
+  const seenIds = new Set<string>();
 
   pages.forEach((page) => {
     ready.add(page);
